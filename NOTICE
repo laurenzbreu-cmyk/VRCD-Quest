@@ -1,0 +1,43 @@
+VR CyberDeck for Meta Quest
+===========================
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program (see LICENSE). If not, see <https://www.gnu.org/licenses/>.
+
+Upstream projects and attribution
+---------------------------------
+
+- ApprenticeVR by jimzrt
+  https://github.com/jimzrt/apprenticeVr
+  License: GPL-3.0
+  The original sideloading engine (ADB control, download/upload pipeline)
+  that VR CyberDeck is based on.
+
+- VR CyberDeck (VRCD) by DeliciousMeatPop
+  https://github.com/DeliciousMeatPop/VRCD
+  License: GPL-3.0
+  The desktop application this Quest port is derived from.
+
+- Lightning Launcher by threethan
+  https://github.com/threethan/LightningLauncher
+  License: GPL-3.0
+  Referenced for Quest-native app patterns; no code was copied.
+
+Third-party libraries
+---------------------
+
+- Shizuku API by RikkaApps - Apache-2.0
+- OkHttp by Square - Apache-2.0
+- Apache Commons Compress - Apache-2.0
+- AndroidX / Jetpack Compose - Apache-2.0
+- Coil - Apache-2.0
+- Kotlin & kotlinx.coroutines - Apache-2.0
