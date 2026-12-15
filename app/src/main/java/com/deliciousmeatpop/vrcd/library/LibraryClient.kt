@@ -125,7 +125,13 @@ class LibraryClient(
                     .put("notePath", g.notePath)
             )
         }
-        cacheFile.writeText(arr.toString())
+        cacheFile.parentFile?.mkdirs()
+        val tmp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+        tmp.writeText(arr.toString())
+        if (!tmp.renameTo(cacheFile)) {
+            tmp.copyTo(cacheFile, overwrite = true)
+            tmp.delete()
+        }
     }
 
     data class RemoteFile(val name: String, val url: String, val size: Long)
@@ -151,7 +157,13 @@ class LibraryClient(
         onProgress(0, total)
 
         for (file in files) {
-            val dest = File(destDir, file.name)
+            val name = file.name
+            if (name.isBlank() || name.contains('/') || name.contains('\\') ||
+                name == "." || name == ".."
+            ) {
+                throw IOException("Refusing unsafe file name from server: '$name'")
+            }
+            val dest = File(destDir, name)
             if (dest.exists() && file.size > 0 && dest.length() == file.size) {
                 alreadyDone += dest.length()
                 onProgress(alreadyDone, total)
@@ -209,7 +221,7 @@ class LibraryClient(
     }
 
     private fun headSize(url: String, apiKey: String): Long {
-        return try {
+        val head = try {
             val req = Request.Builder().url(url).head().apply {
                 if (apiKey.isNotBlank()) header("X-API-Key", apiKey)
             }.build()
@@ -219,6 +231,26 @@ class LibraryClient(
         } catch (_: Exception) {
             -1L
         }
+        // Not every server answers HEAD. Without a size the progress bar stays at
+        // 0 % and already-complete files are downloaded again, so fall back to a
+        // one-byte ranged GET and read the size from Content-Range.
+        return if (head >= 0) head else rangedSize(url, apiKey)
+    }
+
+    private fun rangedSize(url: String, apiKey: String): Long = try {
+        val req = Request.Builder().url(url).header("Range", "bytes=0-0").apply {
+            if (apiKey.isNotBlank()) header("X-API-Key", apiKey)
+        }.build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful && resp.code != 206) {
+                -1L
+            } else {
+                resp.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                    ?: if (resp.code == 200) resp.header("Content-Length")?.toLongOrNull() ?: -1L else -1L
+            }
+        }
+    } catch (_: Exception) {
+        -1L
     }
 
     private fun downloadToFile(

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Self-hosted library servers are commonly reachable over plain HTTP or with a
+  private/self-signed certificate (the desktop build disables certificate
+  checking in rclone for exactly this reason). Trust user-installed CAs and
+  allow cleartext so those servers work on the headset.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -149,8 +149,10 @@ fun TransfersScreen(vm: DeckViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             NeonButton(
                 label = "CLEAR DONE",
-                enabled = transfers.any { it.stage == TransferStage.COMPLETED }
-            ) { vm.clearCompleted() }
+                enabled = transfers.any {
+                    it.stage == TransferStage.COMPLETED || it.stage == TransferStage.ERROR
+                }
+            ) { vm.clearFinished() }
             Spacer(Modifier.width(12.dp))
             Text(
                 text = "${transfers.size} IN BUS",
@@ -175,6 +177,7 @@ fun TransfersScreen(vm: DeckViewModel) {
                 TransferRow(
                     item = item,
                     onCancel = { vm.cancelTransfer(item.id) },
+                    onRetry = { vm.retryTransfer(item.id) },
                     onOpen = { vm.openApp(item.packageName) }
                 )
             }
@@ -192,7 +195,12 @@ private fun stageColor(stage: TransferStage): Color = when (stage) {
 }
 
 @Composable
-private fun TransferRow(item: TransferItem, onCancel: () -> Unit, onOpen: () -> Unit) {
+private fun TransferRow(
+    item: TransferItem,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: () -> Unit
+) {
     val color = stageColor(item.stage)
     NeonCard(Modifier.fillMaxWidth(), borderColor = color.copy(alpha = 0.5f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -219,6 +227,8 @@ private fun TransferRow(item: TransferItem, onCancel: () -> Unit, onOpen: () -> 
             when {
                 item.stage == TransferStage.COMPLETED && item.packageName.isNotBlank() ->
                     NeonButton("OPEN", color = NeonGreen, onClick = onOpen)
+                item.stage == TransferStage.ERROR ->
+                    NeonButton("RETRY", color = NeonAmber, onClick = onRetry)
                 item.stage != TransferStage.COMPLETED ->
                     NeonButton("X", color = NeonRed, onClick = onCancel)
             }
@@ -478,7 +488,7 @@ fun SettingsScreen(vm: DeckViewModel) {
                 SectionLabel("ABOUT")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "VR CyberDeck for Meta Quest · v0.1.0\nOn-device sideloader built on Shizuku. No PC required.",
+                    text = "VR CyberDeck for Meta Quest · v0.1.1\nOn-device sideloader built on Shizuku. No PC required.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextDim
                 )

@@ -3,11 +3,14 @@ package com.deliciousmeatpop.vrcd.install
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.deliciousmeatpop.vrcd.data.InstalledApp
+import com.deliciousmeatpop.vrcd.logs.DeckLog
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuManager
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuState
+import kotlinx.coroutines.delay
 import java.io.File
 
 /**
@@ -21,6 +24,34 @@ import java.io.File
  */
 object Installer {
 
+    private const val PM = "/system/bin/pm"
+    private const val MONKEY = "/system/bin/monkey"
+
+    /** Anything that is not a plain Android package name is rejected. */
+    private val PACKAGE_NAME = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
+
+    /** Package name read from the APK itself, not from the library CSV. */
+    fun packageNameOf(context: Context, apk: File): String? = try {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** Waits until the system installer actually finished (fallback flow). */
+    suspend fun awaitInstall(
+        context: Context,
+        packageName: String,
+        timeoutMs: Long = 180_000
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (isInstalled(context, packageName)) return true
+            delay(1000)
+        }
+        return false
+    }
+
     suspend fun installApk(context: Context, apk: File): Result<Unit> {
         if (!apk.exists()) return Result.failure(IllegalArgumentException("APK not found: ${apk.name}"))
         return when (ShizukuManager.state()) {
@@ -31,8 +62,7 @@ object Installer {
 
     private suspend fun installViaShizuku(apk: File): Result<Unit> {
         return try {
-            val path = apk.absolutePath.replace("\"", "\\\"")
-            val result = ShizukuManager.exec("pm install -r -g \"$path\"")
+            val result = ShizukuManager.exec("$PM install -r -g ${quote(apk.absolutePath)}")
             val output = result.output()
             if (result.ok && !output.contains("Failure", ignoreCase = true)) {
                 Result.success(Unit)
@@ -68,43 +98,58 @@ object Installer {
         if (ShizukuManager.state() != ShizukuState.GRANTED) {
             return Result.failure(IllegalStateException("Shizuku required for OBB installation"))
         }
+        if (!PACKAGE_NAME.matches(packageName)) {
+            return Result.failure(IllegalArgumentException("Invalid package name: $packageName"))
+        }
         if (!srcDir.isDirectory) {
-            return Result.failure(IllegalArgumentException("OBB folder not found: ${srcDir}"))
+            return Result.failure(IllegalArgumentException("OBB folder not found: $srcDir"))
         }
         val target = "/sdcard/Android/obb/$packageName"
-        val src = srcDir.absolutePath.replace("\"", "\\\"")
         val cmd = buildString {
-            append("mkdir -p \"/sdcard/Android/obb\" && ")
-            append("rm -rf \"$target\" && ")
-            append("mkdir -p \"$target\" && ")
-            append("cp -r \"$src/.\" \"$target/\"")
+            append("mkdir -p /sdcard/Android/obb && ")
+            append("rm -rf ${quote(target)} && ")
+            append("mkdir -p ${quote(target)} && ")
+            append("cp -r ${quote(srcDir.absolutePath)}/. ${quote(target)}/")
         }
         return try {
             val result = ShizukuManager.exec(cmd)
             if (!result.ok) {
                 Result.failure(IllegalStateException(result.output().ifBlank { "OBB copy failed" }))
             } else {
-                val localBytes = srcDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                val remote = ShizukuManager.exec(
-                    "find \"$target\" -type f -exec stat -c %s {} + | awk '{s+=\$1} END {print s+0}'"
-                )
-                val remoteBytes = remote.stdout.trim().toLongOrNull()
-                if (remoteBytes != null && remoteBytes < localBytes) {
-                    Result.failure(
-                        IllegalStateException(
-                            "OBB verification failed: expected $localBytes bytes, found $remoteBytes"
-                        )
-                    )
-                } else {
-                    Result.success(Unit)
-                }
+                verifyObb(srcDir, target)
             }
         } catch (t: Throwable) {
             Result.failure(t)
         }
     }
 
+    private suspend fun verifyObb(srcDir: File, target: String): Result<Unit> {
+        val localBytes = srcDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val check = ShizukuManager.exec(
+            "find ${quote(target)} -type f -exec stat -c %s {} + 2>/dev/null | " +
+                "awk '{s+=\$1} END {print s+0}'"
+        )
+        val remoteBytes = check.stdout.trim().toLongOrNull()
+        return when {
+            // `awk` is not guaranteed on every image; do not fail a copy that ran
+            // fine just because the size could not be read back.
+            remoteBytes == null -> {
+                DeckLog.w("Installer", "OBB size could not be verified for $target")
+                Result.success(Unit)
+            }
+            remoteBytes < localBytes -> Result.failure(
+                IllegalStateException(
+                    "OBB verification failed: expected $localBytes bytes, found $remoteBytes"
+                )
+            )
+            else -> Result.success(Unit)
+        }
+    }
+
     suspend fun openApp(context: Context, packageName: String): Result<Unit> {
+        if (!PACKAGE_NAME.matches(packageName)) {
+            return Result.failure(IllegalArgumentException("Invalid package name: $packageName"))
+        }
         val launch = context.packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {
             return try {
@@ -119,17 +164,20 @@ object Installer {
             return Result.failure(IllegalStateException("No launch intent for $packageName"))
         }
         val result = ShizukuManager.exec(
-            "monkey -p $packageName -c android.intent.category.LAUNCHER 1"
+            "$MONKEY -p ${quote(packageName)} -c android.intent.category.LAUNCHER 1"
         )
         return if (result.ok) Result.success(Unit)
         else Result.failure(IllegalStateException(result.output()))
     }
 
     suspend fun uninstall(packageName: String): Result<Unit> {
+        if (!PACKAGE_NAME.matches(packageName)) {
+            return Result.failure(IllegalArgumentException("Invalid package name: $packageName"))
+        }
         return if (ShizukuManager.state() == ShizukuState.GRANTED) {
-            val result = ShizukuManager.exec("pm uninstall $packageName")
-            if (result.ok && result.stdout.contains("Success")) Result.success(Unit)
-            else Result.failure(IllegalStateException(result.output()))
+            val result = ShizukuManager.exec("$PM uninstall ${quote(packageName)}")
+            if (result.ok && result.output().contains("Success")) Result.success(Unit)
+            else Result.failure(IllegalStateException(result.output().ifBlank { "pm uninstall failed" }))
         } else {
             Result.failure(IllegalStateException("Shizuku required to uninstall silently"))
         }
@@ -170,4 +218,7 @@ object Installer {
             // Quest OS may not expose this screen
         }
     }
+
+    /** Single-quoted shell argument; keeps odd characters out of `sh -c`. */
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 
 enum class ShizukuState { UNAVAILABLE, NOT_GRANTED, GRANTED }
@@ -98,7 +98,10 @@ object ShizukuManager {
             "Shizuku is not running or permission was not granted"
         }
         bindIfPossible()
-        return withTimeout(20_000) { serviceRef.filterNotNull().first() }
+        // withTimeout would throw a TimeoutCancellationException, which callers
+        // mistake for a user cancellation. Report it as a plain error instead.
+        return withTimeoutOrNull(20_000) { serviceRef.filterNotNull().first() }
+            ?: error("Shizuku user service did not start within 20s")
     }
 
     private fun decode(raw: String): ShellResult {

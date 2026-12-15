@@ -22,7 +22,16 @@ data class GameInfo(
     val thumbnailPath: String = "",
     val notePath: String = ""
 ) {
-    val id: String get() = packageName.ifBlank { name }
+    /**
+     * Unique per release, not per package: the library lists several releases of
+     * the same game, so a package-only id would collide in the transfer queue and
+     * in Compose's LazyColumn keys (which throws on duplicates).
+     */
+    val id: String
+        get() = buildString {
+            append(packageName.ifBlank { name })
+            if (releaseName.isNotBlank()) append('#').append(releaseName)
+        }
 }
 
 enum class TransferStage(val label: String) {

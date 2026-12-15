@@ -34,11 +34,11 @@ class SettingsStore private constructor(context: Context) {
         set(value) = prefs.edit().putInt(KEY_SPEED_LIMIT, value).apply()
 
     var updateRepoOwner: String
-        get() = prefs.getString(KEY_UPDATE_OWNER, "DeliciousMeatPop") ?: "DeliciousMeatPop"
+        get() = prefs.getString(KEY_UPDATE_OWNER, DEFAULT_UPDATE_OWNER) ?: DEFAULT_UPDATE_OWNER
         set(value) = prefs.edit().putString(KEY_UPDATE_OWNER, value.trim()).apply()
 
     var updateRepoName: String
-        get() = prefs.getString(KEY_UPDATE_REPO, "VRCD") ?: "VRCD"
+        get() = prefs.getString(KEY_UPDATE_REPO, DEFAULT_UPDATE_REPO) ?: DEFAULT_UPDATE_REPO
         set(value) = prefs.edit().putString(KEY_UPDATE_REPO, value.trim()).apply()
 
     var logEndpoint: String
@@ -88,6 +88,11 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_UPDATE_OWNER = "updateRepoOwner"
         private const val KEY_UPDATE_REPO = "updateRepoName"
         private const val KEY_LOG_ENDPOINT = "logEndpoint"
+
+        // The desktop build's repo has no APK asset, so pointing the update check
+        // there silently disabled it. This is the Quest port's own repo.
+        private const val DEFAULT_UPDATE_OWNER = "laurenzbreu-cmyk"
+        private const val DEFAULT_UPDATE_REPO = "VRCD-Quest"
 
         @Volatile
         private var instance: SettingsStore? = null

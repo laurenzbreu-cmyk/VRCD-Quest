@@ -8,12 +8,19 @@ class DeckUserService : IDeckService.Stub() {
 
     override fun exec(command: String): String {
         return try {
-            val process = ProcessBuilder("sh", "-c", command)
+            // Absolute path: the user service process has no guaranteed PATH.
+            val process = ProcessBuilder("/system/bin/sh", "-c", command)
                 .redirectErrorStream(true)
                 .start()
             val output = process.inputStream.bufferedReader().use { it.readText() }
             val code = process.waitFor()
-            "$code\u0001$output\u0001"
+            // Binder transactions are capped at ~1 MB; `logcat -d` blows past that.
+            val clipped = if (output.length > MAX_OUTPUT_CHARS) {
+                output.takeLast(MAX_OUTPUT_CHARS)
+            } else {
+                output
+            }
+            "$code\u0001$clipped\u0001"
         } catch (t: Throwable) {
             "-1\u0001\u0001${t.message ?: t.toString()}"
         }
@@ -21,5 +28,9 @@ class DeckUserService : IDeckService.Stub() {
 
     override fun destroy() {
         System.exit(0)
+    }
+
+    private companion object {
+        const val MAX_OUTPUT_CHARS = 200_000
     }
 }

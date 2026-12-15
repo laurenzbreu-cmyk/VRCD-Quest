@@ -121,7 +121,8 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelTransfer(id: String) = TransferManager.cancel(id)
-    fun clearCompleted() = TransferManager.clearCompleted()
+    fun retryTransfer(id: String) = TransferManager.retry(id)
+    fun clearFinished() = TransferManager.clearFinished()
 
     fun requestShizuku() {
         ShizukuManager.requestPermission()
