@@ -45,6 +45,10 @@ class SettingsStore private constructor(context: Context) {
         get() = prefs.getString(KEY_LOG_ENDPOINT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LOG_ENDPOINT, value.trim()).apply()
 
+    var showIntro: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_INTRO, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_INTRO, value).apply()
+
     fun serverConfig(): ServerConfig = ServerConfig(baseUri, password, apiKey)
 
     fun saveServerConfig(config: ServerConfig) {
@@ -88,6 +92,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_UPDATE_OWNER = "updateRepoOwner"
         private const val KEY_UPDATE_REPO = "updateRepoName"
         private const val KEY_LOG_ENDPOINT = "logEndpoint"
+        private const val KEY_SHOW_INTRO = "showIntro"
 
         // The desktop build's repo has no APK asset, so pointing the update check
         // there silently disabled it. This is the Quest port's own repo.

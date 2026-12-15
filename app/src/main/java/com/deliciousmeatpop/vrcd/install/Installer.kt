@@ -10,6 +10,7 @@ import com.deliciousmeatpop.vrcd.data.InstalledApp
 import com.deliciousmeatpop.vrcd.logs.DeckLog
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuManager
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuState
+import com.deliciousmeatpop.vrcd.util.shellQuote
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -26,6 +27,8 @@ object Installer {
 
     private const val PM = "/system/bin/pm"
     private const val MONKEY = "/system/bin/monkey"
+    private const val AM = "/system/bin/am"
+    private const val CMD = "/system/bin/cmd"
 
     /** Anything that is not a plain Android package name is rejected. */
     private val PACKAGE_NAME = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
@@ -150,25 +153,54 @@ object Installer {
         if (!PACKAGE_NAME.matches(packageName)) {
             return Result.failure(IllegalArgumentException("Invalid package name: $packageName"))
         }
+        // 2D apps expose a regular launcher intent.
         val launch = context.packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {
-            return try {
+            try {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)
-                Result.success(Unit)
-            } catch (t: Throwable) {
-                Result.failure(t)
+                return Result.success(Unit)
+            } catch (_: Throwable) {
+                // fall through to the shell strategies below
             }
         }
         if (ShizukuManager.state() != ShizukuState.GRANTED) {
-            return Result.failure(IllegalStateException("No launch intent for $packageName"))
+            return Result.failure(
+                IllegalStateException("No launch intent for $packageName (Shizuku not granted)")
+            )
         }
-        val result = ShizukuManager.exec(
+        // Quest VR apps often only declare com.oculus.intent.category.VR, so a
+        // plain launcher intent is missing. The VR shell is the reliable route.
+        val attempts = listOf(
+            "$AM start -n com.oculus.vrshell/.MainActivity -d ${quote("apk://$packageName")}",
             "$MONKEY -p ${quote(packageName)} -c android.intent.category.LAUNCHER 1"
         )
-        return if (result.ok) Result.success(Unit)
-        else Result.failure(IllegalStateException(result.output()))
+        var lastError = ""
+        for (command in attempts) {
+            val result = ShizukuManager.exec(command)
+            val output = result.output()
+            if (result.ok && !looksFailed(output)) return Result.success(Unit)
+            lastError = output
+        }
+        // Last resort: ask the package manager for the entry activity and start it.
+        val resolved = ShizukuManager.exec("$CMD package resolve-activity --brief ${quote(packageName)}")
+        val component = resolved.stdout.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.contains('/') }
+        if (component != null) {
+            val result = ShizukuManager.exec("$AM start -n ${quote(component)}")
+            if (result.ok && !looksFailed(result.output())) return Result.success(Unit)
+            lastError = result.output()
+        }
+        return Result.failure(
+            IllegalStateException(lastError.ifBlank { "Could not launch $packageName" })
+        )
     }
+
+    private fun looksFailed(output: String): Boolean =
+        output.contains("Error", ignoreCase = true) ||
+            output.contains("Exception", ignoreCase = true) ||
+            output.contains("No activities found", ignoreCase = true)
 
     suspend fun uninstall(packageName: String): Result<Unit> {
         if (!PACKAGE_NAME.matches(packageName)) {
@@ -220,5 +252,5 @@ object Installer {
     }
 
     /** Single-quoted shell argument; keeps odd characters out of `sh -c`. */
-    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    private fun quote(value: String): String = shellQuote(value)
 }

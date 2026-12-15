@@ -1,9 +1,13 @@
 package com.deliciousmeatpop.vrcd.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +57,11 @@ fun LibraryScreen(vm: DeckViewModel) {
     val server by vm.server.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val status by vm.syncStatus.collectAsStateWithLifecycle()
+    val installed by vm.installed.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var selected by remember { mutableStateOf<GameInfo?>(null) }
+
+    val installedPackages = remember(installed) { installed.map { it.packageName }.toSet() }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -95,50 +108,108 @@ fun LibraryScreen(vm: DeckViewModel) {
             textStyle = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         val filtered = remember(games, query) {
             if (query.isBlank()) games
             else games.filter {
                 it.name.contains(query, ignoreCase = true) ||
-                    it.packageName.contains(query, ignoreCase = true)
+                    it.packageName.contains(query, ignoreCase = true) ||
+                    it.releaseName.contains(query, ignoreCase = true)
             }
         }
 
-        LazyColumn(
+        if (filtered.isEmpty()) {
+            NeonCard(Modifier.fillMaxWidth()) {
+                SectionLabel("NO MATCHES")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (games.isEmpty()) "Sync the library to load your titles."
+                    else "Nothing matches \"$query\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextDim
+                )
+            }
+            return@Column
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(items = filtered, key = { it.id }) { game ->
-                GameRow(game) { vm.download(game) }
+            gridItems(items = filtered, key = { it.id }) { game ->
+                GameTile(
+                    game = game,
+                    installed = game.packageName in installedPackages,
+                    onClick = { selected = game }
+                )
             }
         }
+    }
+
+    selected?.let { game ->
+        GameDetailsDialog(
+            game = game,
+            installed = game.packageName in installedPackages,
+            onInstall = {
+                vm.download(game)
+                selected = null
+            },
+            onOpen = {
+                vm.openApp(game.packageName)
+                selected = null
+            },
+            onDismiss = { selected = null }
+        )
     }
 }
 
 @Composable
-private fun GameRow(game: GameInfo, onDownload: () -> Unit) {
-    NeonCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+private fun GameTile(game: GameInfo, installed: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onClick() }
+    ) {
+        Box {
+            GameCover(
+                game = game,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            )
+            if (installed) {
                 Text(
-                    text = game.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = listOf(game.version, game.size, game.lastUpdated)
-                        .filter { it.isNotBlank() }
-                        .joinToString("  ·  "),
+                    text = "ON DECK",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextDim
+                    color = NeonGreen,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .background(NeonGreen.copy(alpha = 0.16f), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            NeonButton("GET") { onDownload() }
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = game.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = listOf(game.version, game.size)
+                .filter { it.isNotBlank() }
+                .joinToString("  ·  "),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextDim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -368,6 +439,10 @@ fun SettingsScreen(vm: DeckViewModel) {
     val logStatus by vm.logStatus.collectAsStateWithLifecycle()
     val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
     var endpointField by remember(logEndpoint) { mutableStateOf(logEndpoint) }
+    val userName by vm.userName.collectAsStateWithLifecycle()
+    val shizuku by vm.shizuku.collectAsStateWithLifecycle()
+    val showIntro by vm.showIntro.collectAsStateWithLifecycle()
+    var nameField by remember(userName) { mutableStateOf(userName) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -485,10 +560,67 @@ fun SettingsScreen(vm: DeckViewModel) {
         }
         item {
             NeonCard(Modifier.fillMaxWidth()) {
+                SectionLabel("MULTIPLAYER NAME")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Display name other players see in VR multiplayer games.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextDim
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = nameField,
+                    onValueChange = { nameField = it },
+                    label = { Text("DISPLAY NAME") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeonButton("SAVE", enabled = nameField.isNotBlank()) {
+                        vm.saveUserName(nameField)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    NeonButton("REFRESH", color = NeonMagenta) { vm.refreshUserName() }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (shizuku == ShizukuState.GRANTED) {
+                            "CURRENT: ${userName.ifBlank { "[unset]" }}"
+                        } else {
+                            "SHIZUKU REQUIRED"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (shizuku == ShizukuState.GRANTED) TextDim else NeonAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        item {
+            NeonCard(Modifier.fillMaxWidth()) {
+                SectionLabel("INTERFACE")
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeonButton(
+                        label = if (showIntro) "INTRO: ON" else "INTRO: OFF",
+                        color = if (showIntro) NeonGreen else TextDim
+                    ) { vm.setShowIntro(!showIntro) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Boot animation when the app starts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextDim
+                    )
+                }
+            }
+        }
+        item {
+            NeonCard(Modifier.fillMaxWidth()) {
                 SectionLabel("ABOUT")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "VR CyberDeck for Meta Quest · v0.1.1\nOn-device sideloader built on Shizuku. No PC required.",
+                    text = "VR CyberDeck for Meta Quest · v0.1.2\nOn-device sideloader built on Shizuku. No PC required.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextDim
                 )

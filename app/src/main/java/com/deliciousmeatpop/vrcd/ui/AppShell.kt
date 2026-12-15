@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deliciousmeatpop.vrcd.data.TransferItem
 import com.deliciousmeatpop.vrcd.data.TransferStage
+import com.deliciousmeatpop.vrcd.shizuku.ShizukuState
 import com.deliciousmeatpop.vrcd.ui.theme.NeonAmber
 import com.deliciousmeatpop.vrcd.ui.theme.NeonCyan
 import com.deliciousmeatpop.vrcd.ui.theme.NeonGreen
@@ -53,10 +57,15 @@ enum class Tab(val label: String) {
 @Composable
 fun AppShell(vm: DeckViewModel = viewModel()) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
+    var introDone by rememberSaveable { mutableStateOf(false) }
     val transfers by vm.transfers.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
+    val userName by vm.userName.collectAsStateWithLifecycle()
+    val showIntro by vm.showIntro.collectAsStateWithLifecycle()
+    val games by vm.games.collectAsStateWithLifecycle()
+    val shizuku by vm.shizuku.collectAsStateWithLifecycle()
 
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -65,13 +74,23 @@ fun AppShell(vm: DeckViewModel = viewModel()) {
         }
     }
 
+    if (showIntro && !introDone) {
+        BootIntro(
+            userName = userName,
+            libraryCount = games.size,
+            shizukuReady = shizuku == ShizukuState.GRANTED,
+            onDone = { introDone = true }
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp)
     ) {
-        Header()
+        Header(userName)
         Spacer(Modifier.height(12.dp))
         TransferStrip(transfers)
         notice?.let {
@@ -83,8 +102,6 @@ fun AppShell(vm: DeckViewModel = viewModel()) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        TabBar(selected = tab, onSelect = { tab = it })
-        Spacer(Modifier.height(12.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.LIBRARY -> LibraryScreen(vm)
@@ -93,6 +110,8 @@ fun AppShell(vm: DeckViewModel = viewModel()) {
                 Tab.SETTINGS -> SettingsScreen(vm)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Dock(selected = tab, onSelect = { tab = it })
     }
 
     update?.let { info ->
@@ -141,7 +160,7 @@ fun AppShell(vm: DeckViewModel = viewModel()) {
 }
 
 @Composable
-private fun Header() {
+private fun Header(userName: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -162,7 +181,7 @@ private fun Header() {
             StatusDot(NeonGreen)
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "SYSTEM ONLINE",
+                text = if (userName.isNotBlank()) "USER // $userName" else "SYSTEM ONLINE",
                 style = MaterialTheme.typography.labelSmall,
                 color = NeonGreen
             )
@@ -215,31 +234,38 @@ private fun TransferStrip(transfers: List<TransferItem>) {
 }
 
 @Composable
-private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+private fun Dock(selected: Tab, onSelect: (Tab) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(BorderStroke(1.dp, PanelBorder), RoundedCornerShape(10.dp))
+            .background(PanelDark, RoundedCornerShape(10.dp))
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Tab.entries.forEach { tab ->
             val active = tab == selected
-            Box(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .border(
-                        BorderStroke(1.dp, if (active) NeonCyan else PanelBorder),
-                        RoundedCornerShape(4.dp)
-                    )
-                    .background(
-                        if (active) NeonCyan.copy(alpha = 0.12f) else PanelDark,
-                        RoundedCornerShape(4.dp)
-                    )
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (active) NeonCyan.copy(alpha = 0.14f) else Color.Transparent)
                     .clickable { onSelect(tab) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(
+                            if (active) NeonCyan else TextDim.copy(alpha = 0.45f),
+                            CircleShape
+                        )
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = tab.label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelSmall,
                     color = if (active) NeonCyan else TextDim
                 )
             }

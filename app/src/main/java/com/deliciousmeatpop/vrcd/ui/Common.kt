@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -14,12 +15,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.deliciousmeatpop.vrcd.data.GameInfo
 import com.deliciousmeatpop.vrcd.ui.theme.NeonCyan
 import com.deliciousmeatpop.vrcd.ui.theme.PanelBorder
 import com.deliciousmeatpop.vrcd.ui.theme.PanelDark
 import com.deliciousmeatpop.vrcd.ui.theme.TextDim
+import java.io.File
 import java.util.Locale
 
 @Composable
@@ -45,6 +51,43 @@ fun SectionLabel(text: String, color: Color = MaterialTheme.colorScheme.secondar
         color = color
     )
 }
+
+/**
+ * Cover art from the library's `.meta/thumbnails` folder. Falls back to the
+ * game's initials so a missing or stale thumbnail never leaves an empty hole.
+ */
+@Composable
+fun GameCover(game: GameInfo, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF12122A)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (game.thumbnailPath.isNotBlank()) {
+            AsyncImage(
+                model = File(game.thumbnailPath),
+                contentDescription = game.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials(game.name),
+                style = MaterialTheme.typography.displaySmall,
+                color = NeonCyan.copy(alpha = 0.65f)
+            )
+        }
+    }
+}
+
+private fun initials(name: String): String =
+    name.split(' ', '-', '_', ':', '.')
+        .filter { it.isNotBlank() }
+        .take(2)
+        .map { it.first().uppercaseChar() }
+        .joinToString("")
+        .ifBlank { "??" }
 
 @Composable
 fun NeonButton(

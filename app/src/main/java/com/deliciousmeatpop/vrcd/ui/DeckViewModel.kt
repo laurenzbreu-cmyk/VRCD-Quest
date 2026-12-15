@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.deliciousmeatpop.vrcd.data.GameInfo
 import com.deliciousmeatpop.vrcd.data.InstalledApp
+import com.deliciousmeatpop.vrcd.data.DeviceSettings
 import com.deliciousmeatpop.vrcd.data.ServerConfig
 import com.deliciousmeatpop.vrcd.data.SettingsStore
 import com.deliciousmeatpop.vrcd.data.TransferItem
@@ -51,6 +52,12 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    private val _userName = MutableStateFlow("")
+    val userName: StateFlow<String> = _userName.asStateFlow()
+
+    private val _showIntro = MutableStateFlow(settings.showIntro)
+    val showIntro: StateFlow<Boolean> = _showIntro.asStateFlow()
+
     private val updateChecker = UpdateChecker(app, settings)
     private val _update = MutableStateFlow<UpdateInfo?>(null)
     val update: StateFlow<UpdateInfo?> = _update.asStateFlow()
@@ -68,10 +75,12 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
     init {
         TransferManager.init(app)
         refreshApps()
+        refreshUserName()
         viewModelScope.launch {
             ShizukuManager.permissionRevision.collect {
                 _shizuku.value = ShizukuManager.state()
                 ShizukuManager.bindIfPossible()
+                refreshUserName()
             }
         }
         checkForUpdates()
@@ -132,6 +141,31 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshShizuku() {
         _shizuku.value = ShizukuManager.state()
         ShizukuManager.bindIfPossible()
+    }
+
+    /** Multiplayer display name, read from the headset when Shizuku is granted. */
+    fun refreshUserName() {
+        viewModelScope.launch {
+            _userName.value = DeviceSettings.multiplayerName().getOrDefault("")
+        }
+    }
+
+    fun saveUserName(name: String) {
+        viewModelScope.launch {
+            val result = DeviceSettings.setMultiplayerName(name)
+            result.fold(
+                {
+                    _userName.value = name.trim()
+                    _notice.value = "Multiplayer name saved"
+                },
+                { _notice.value = "Name not saved: ${it.message}" }
+            )
+        }
+    }
+
+    fun setShowIntro(enabled: Boolean) {
+        settings.showIntro = enabled
+        _showIntro.value = enabled
     }
 
     fun refreshApps() {
