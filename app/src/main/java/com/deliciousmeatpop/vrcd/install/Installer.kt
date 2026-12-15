@@ -56,7 +56,10 @@ object Installer {
     }
 
     suspend fun installApk(context: Context, apk: File): Result<Unit> {
-        if (!apk.exists()) return Result.failure(IllegalArgumentException("APK not found: ${apk.name}"))
+        if (!apk.exists()) {
+            DeckLog.e("Installer", "APK not found: ${apk.name}")
+            return Result.failure(IllegalArgumentException("APK not found: ${apk.name}"))
+        }
         return when (ShizukuManager.state()) {
             ShizukuState.GRANTED -> installViaShizuku(apk)
             else -> openInstallerIntent(context, apk)
@@ -68,11 +71,14 @@ object Installer {
             val result = ShizukuManager.exec("$PM install -r -g ${quote(apk.absolutePath)}")
             val output = result.output()
             if (result.ok && !output.contains("Failure", ignoreCase = true)) {
+                DeckLog.i("Installer", "pm install ok for ${apk.name}")
                 Result.success(Unit)
             } else {
+                DeckLog.e("Installer", "pm install failed for ${apk.name}: $output")
                 Result.failure(IllegalStateException(output.ifBlank { "pm install failed" }))
             }
         } catch (t: Throwable) {
+            DeckLog.e("Installer", "pm install threw for ${apk.name}: ${t.message}")
             Result.failure(t)
         }
     }
@@ -86,8 +92,10 @@ object Installer {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            DeckLog.i("Installer", "Opened system installer for ${apk.name}")
             Result.success(Unit)
         } catch (t: Throwable) {
+            DeckLog.e("Installer", "Could not open installer intent: ${t.message}")
             Result.failure(t)
         }
     }

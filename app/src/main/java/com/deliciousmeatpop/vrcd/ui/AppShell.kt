@@ -149,7 +149,7 @@ fun AppShell(vm: DeckViewModel = viewModel()) {
             },
             confirmButton = {
                 NeonButton(if (info.apkUrl != null) "INSTALL" else "RELEASE PAGE") {
-                    if (info.apkUrl != null) vm.installUpdate() else vm.openReleasePage()
+                    if (info.apkUrl != null) vm.installUpdate(info) else vm.openReleasePage()
                 }
             },
             dismissButton = {

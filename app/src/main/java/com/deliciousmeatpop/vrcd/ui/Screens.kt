@@ -620,7 +620,7 @@ fun SettingsScreen(vm: DeckViewModel) {
                 SectionLabel("ABOUT")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "VR CyberDeck for Meta Quest · v0.1.2\nOn-device sideloader built on Shizuku. No PC required.",
+                    text = "VR CyberDeck for Meta Quest · v0.1.3\nOn-device sideloader built on Shizuku. No PC required.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextDim
                 )

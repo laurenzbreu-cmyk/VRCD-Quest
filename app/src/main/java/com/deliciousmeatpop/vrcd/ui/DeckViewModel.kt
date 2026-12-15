@@ -13,6 +13,7 @@ import com.deliciousmeatpop.vrcd.data.SettingsStore
 import com.deliciousmeatpop.vrcd.data.TransferItem
 import com.deliciousmeatpop.vrcd.install.Installer
 import com.deliciousmeatpop.vrcd.library.LibraryClient
+import com.deliciousmeatpop.vrcd.logs.DeckLog
 import com.deliciousmeatpop.vrcd.logs.LogService
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuManager
 import com.deliciousmeatpop.vrcd.shizuku.ShizukuState
@@ -215,11 +216,16 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
         _update.value = null
     }
 
-    fun installUpdate() {
-        val info = _update.value ?: return
+    fun installUpdate(info: UpdateInfo? = null) {
+        val update = info ?: _update.value
+        if (update == null) {
+            _updateStatus.value = "No update to install"
+            return
+        }
+        DeckLog.i("Update", "Install button pressed for v${update.version}")
         viewModelScope.launch {
             _updateStatus.value = "Downloading update…"
-            val result = updateChecker.downloadAndInstall(info) { percent ->
+            val result = updateChecker.downloadAndInstall(update) { percent ->
                 _updateStatus.value = "Downloading update… $percent%"
             }
             _updateStatus.value = result.fold(

@@ -3,6 +3,7 @@ package com.deliciousmeatpop.vrcd.update
 import android.content.Context
 import com.deliciousmeatpop.vrcd.data.SettingsStore
 import com.deliciousmeatpop.vrcd.install.Installer
+import com.deliciousmeatpop.vrcd.logs.DeckLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -68,13 +69,18 @@ class UpdateChecker(
                         size = asset.optLong("size")
                     }
                 }
-                UpdateInfo(
+                val info = UpdateInfo(
                     version = tag,
                     notes = json.optString("body"),
                     apkUrl = apkUrl,
                     htmlUrl = json.optString("html_url"),
                     size = size
                 ).takeIf { apkUrl != null }
+                DeckLog.i(
+                    "Update",
+                    if (info != null) "Update available: v${info.version}" else "No update (current v${currentVersion()})"
+                )
+                info
             }
         } catch (_: Exception) {
             null
@@ -88,12 +94,24 @@ class UpdateChecker(
         try {
             val url = info.apkUrl
                 ?: return@withContext Result.failure(IllegalStateException("No APK asset in release"))
+            DeckLog.i("Update", "Downloading update from $url")
             val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates")
                 .apply { mkdirs() }
             val apk = File(dir, "vrcd-${info.version}.apk")
             download(url, apk, onProgress)
-            Installer.installApk(context, apk)
+            DeckLog.i("Update", "Downloaded ${apk.absolutePath}")
+            val installResult = Installer.installApk(context, apk)
+            installResult.fold(
+                {
+                    DeckLog.i("Update", "Update install started for ${info.version}")
+                },
+                { t ->
+                    DeckLog.e("Update", "Update install failed: ${t.message}")
+                }
+            )
+            installResult
         } catch (t: Throwable) {
+            DeckLog.e("Update", "Update download failed: ${t.message}")
             Result.failure(t)
         }
     }
